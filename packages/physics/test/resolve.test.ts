@@ -8,7 +8,8 @@
 import { describe, expect, it } from "vitest"
 import { evolve, type BallState } from "../src/motion.ts"
 import { resolveBallBall } from "../src/resolve/ball-ball.ts"
-import { resolveCircularCushion, resolveLinearCushion } from "../src/resolve/cushion.ts"
+import { resolveCircularCushion, resolveLinearCushion, restitution } from "../src/resolve/cushion.ts"
+import { DEFAULT_BALL_PARAMS, DEFAULT_MODEL_CONFIG } from "../src/params.ts"
 import { resolvePocket } from "../src/resolve/pocket.ts"
 import { resolveStickBall } from "../src/resolve/stick-ball.ts"
 import { stateError, toCueSpecs, toModelConfig, toParams, toState, toTable } from "./support/fixture-convert.ts"
@@ -92,3 +93,19 @@ for (const set of sets) {
     }
   })
 }
+
+describe("cushion restitution falloff", () => {
+  const p = { ...DEFAULT_BALL_PARAMS, e_c: 0.9 }
+  const n: [number, number, number] = [0, 0.8, 0.6] // tilted, cushion to ball
+  const cfg = (k: number) => ({ ...DEFAULT_MODEL_CONFIG.cushion, restitutionFalloff: k })
+
+  it("k = 0 keeps e_c (pooltool)", () => {
+    expect(restitution([0, -3, 0], n, p, cfg(0))).toBe(0.9)
+  })
+
+  it("is e_c / (1 + k v) with v the speed into the cushion in the table plane", () => {
+    expect(restitution([5, -2, -1], n, p, cfg(0.1))).toBeCloseTo(0.9 / 1.2, 14)
+    // Moving away or along the rail: a gentle touch.
+    expect(restitution([5, 2, 0], n, p, cfg(0.1))).toBe(0.9)
+  })
+})

@@ -49,13 +49,14 @@ export const DEFAULT_BALL_PARAMS: Readonly<BallParams> = {
  * The cushion's restitution and friction are fitted by least squares to the
  * rebound angles Alciatore and Jewett measured on a pool table (TP B.11, a
  * rolling ball with no English, 10–80° from the rail, angles once the ball
- * has finished curving). The rest are pooltool's defaults, which the
+ * has finished curving), with the speed falloff of MEASURED_MODEL_CONFIG;
+ * e_c is then the restitution of a gentle touch. The rest are pooltool's defaults, which the
  * measurements support or can't improve (ball–ball speeds, cloth sliding
  * friction; see the docs).
  */
 export const MEASURED_BALL_PARAMS: Readonly<Record<"stronge" | "mathavan", Readonly<BallParams>>> = {
-  stronge: { ...DEFAULT_BALL_PARAMS, e_c: 0.98, f_c: 0.14 },
-  mathavan: { ...DEFAULT_BALL_PARAMS, e_c: 0.79, f_c: 0.17 },
+  stronge: { ...DEFAULT_BALL_PARAMS, e_c: 0.98, f_c: 0.16 },
+  mathavan: { ...DEFAULT_BALL_PARAMS, e_c: 0.83, f_c: 0.17 },
 }
 
 /** Spinning (about the vertical) friction coefficient. */
@@ -96,6 +97,12 @@ export interface ModelConfig {
     model: "stronge" | "mathavan"
     /** Stronge compliant model: tangential/normal frequency ratio, in (1, 2). */
     omegaRatio: number
+    /**
+     * Speed dependence of the cushion's restitution, s/m: an impact at speed
+     * v into the cushion (in the table plane) uses e_c / (1 + k·v), so e_c
+     * is the restitution of a gentle touch. 0 (pooltool) keeps it constant.
+     */
+    restitutionFalloff: number
     /** Mathavan: maximum number of impulse steps in compression. */
     maxSteps: number
     /** Mathavan: smallest impulse step, N·s. */
@@ -113,7 +120,7 @@ export interface ModelConfig {
 
 export const DEFAULT_MODEL_CONFIG: Readonly<ModelConfig> = {
   ballBall: { model: "frictional_inelastic", friction: { a: 0.009951, b: 0.108, c: 1.088 }, iterations: 1000 },
-  cushion: { model: "stronge", omegaRatio: 1.8, maxSteps: 1000, deltaP: 0.001 },
+  cushion: { model: "stronge", omegaRatio: 1.8, restitutionFalloff: 0, maxSteps: 1000, deltaP: 0.001 },
   stickBall: { englishThrottle: 1, squirtThrottle: 1 },
   ballTable: { minBounceHeight: 0.005 },
 }
@@ -125,8 +132,14 @@ export const DEFAULT_MODEL_CONFIG: Readonly<ModelConfig> = {
  * 4–36 km/h, with and without English). pooltool's default curve comes from
  * Marlow's three friction measurements and gives about a third of the
  * measured throw at medium speed.
+ *
+ * Cushion restitution falls with impact speed, e_c / (1 + 0.065 s/m · v):
+ * the falloff fitted, with Mathavan's cushion model, to the rebound speeds
+ * Mathavan et al. measured on a snooker cushion at 0.28–3.5 m/s (the only
+ * measurements of it we have; pool cushions are assumed to fall off alike).
  */
 export const MEASURED_MODEL_CONFIG: Readonly<ModelConfig> = {
   ...DEFAULT_MODEL_CONFIG,
   ballBall: { ...DEFAULT_MODEL_CONFIG.ballBall, friction: { a: 0.0166, b: 0.215, c: 0.607 } },
+  cushion: { ...DEFAULT_MODEL_CONFIG.cushion, restitutionFalloff: 0.065 },
 }

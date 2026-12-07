@@ -84,6 +84,20 @@ export function makeKissCircular(b: BallState, c: CircularCushion, R: number): V
   return addScaled(b.r, b.v, t)
 }
 
+/**
+ * The cushion's restitution for this impact: e_c / (1 + k·v), where v is the
+ * ball's speed into the cushion in the table plane and k is
+ * `restitutionFalloff` (0: constant e_c, as in pooltool). Rubber cushions
+ * give back less of a harder hit (docs/physics-design.md, "Measured data").
+ */
+export function restitution(v: Vec3, n: Vec3, p: BallParams, config: ModelConfig["cushion"]): number {
+  const k = config.restitutionFalloff
+  if (!(k > 0)) return p.e_c
+  const h = Math.hypot(n[0], n[1])
+  const into = h > 0 ? Math.max(0, -(v[0] * n[0] + v[1] * n[1]) / h) : 0
+  return p.e_c / (1 + k * into)
+}
+
 /** Normal speed of the contact point along n (negative = closing). */
 const closingSpeed = (b: BallState, n: Vec3, p: BallParams) => dot(n, surfaceVelocity(b.v, b.w, scale(n, -1), p.R))
 
@@ -93,7 +107,7 @@ const closingSpeed = (b: BallState, n: Vec3, p: BallParams) => dot(n, surfaceVel
  * already leaving. (pooltool raises an assertion error there; it only arises
  * in 3D, see resolveCircularCushion.)
  */
-function strongeImpulse(b: BallState, n: Vec3, p: BallParams, omegaRatio: number): { v: Vec3; w: Vec3 } {
+function strongeImpulse(b: BallState, n: Vec3, p: BallParams, config: ModelConfig["cushion"]): { v: Vec3; w: Vec3 } {
   const beta_t = 3.5
   const beta_n = 1
   const vc = surfaceVelocity(b.v, b.w, scale(n, -1), p.R)
@@ -102,7 +116,7 @@ function strongeImpulse(b: BallState, n: Vec3, p: BallParams, omegaRatio: number
   const nxv = cross(n, vc)
   const vt0 = -norm(nxv) // tangent direction chosen so v_t0 <= 0
   const t: Vec3 = vt0 !== 0 ? scale(cross(nxv, n), 1 / vt0) : [0, 0, 0]
-  const { vt, vn } = resolveCompliantCollision(vt0, vn0, p.m, beta_t, beta_n, p.f_c, p.e_c, 1e3, beta_t / beta_n / omegaRatio ** 2)
+  const { vt, vn } = resolveCompliantCollision(vt0, vn0, p.m, beta_t, beta_n, p.f_c, restitution(b.v, n, p, config), 1e3, beta_t / beta_n / config.omegaRatio ** 2)
   const dvn = (vn - vn0) / beta_n
   const dvt = (vt - vt0) / beta_t
   const v = addScaled(addScaled(b.v, n, dvn), t, dvt)
@@ -133,7 +147,7 @@ function linearNormalXY(c: LinearCushion, r: Vec3): Vec3 {
 /** Mathavan's model at a contact whose in-plane normal (cushion to ball) is n. */
 function mathavan(b: BallState, r: Vec3, n: Vec3, h: number, p: BallParams, config: ModelConfig["cushion"], threeD: boolean): BallState {
   const out = mathavanCushion(r, b.v, b.w, scale(n, -1), p.m, p.R, {
-    e_c: p.e_c, f_c: p.f_c, u_s: p.u_s, h, maxSteps: config.maxSteps, deltaP: config.deltaP,
+    e_c: restitution(b.v, n, p, config), f_c: p.f_c, u_s: p.u_s, h, maxSteps: config.maxSteps, deltaP: config.deltaP,
   })
   return finish(out.r, out.v, out.w, p, threeD)
 }
@@ -141,7 +155,7 @@ function mathavan(b: BallState, r: Vec3, n: Vec3, h: number, p: BallParams, conf
 export function resolveLinearCushion(b: BallState, c: LinearCushion, p: BallParams, config: ModelConfig["cushion"], threeD = false): BallState {
   const r = makeKissLinear(b, c, p.R)
   if (config.model === "mathavan" && b.s !== MotionState.airborne) return mathavan(b, r, linearNormalXY(c, r), c.p1[2], p, config, threeD)
-  const { v, w } = strongeImpulse({ ...b, r }, linearNormal(c, r), p, config.omegaRatio)
+  const { v, w } = strongeImpulse({ ...b, r }, linearNormal(c, r), p, config)
   return finish(r, v, w, p, threeD)
 }
 
@@ -157,6 +171,6 @@ export function resolveCircularCushion(b: BallState, c: CircularCushion, p: Ball
   // tilted normal (pooltool asserts there). Then use the horizontal normal of
   // the vertical cylinder the detector used, which is closing.
   if (!(closingSpeed({ ...b, r }, n, p) < 0)) n = unit([r[0] - c.center[0], r[1] - c.center[1], 0])
-  const { v, w } = strongeImpulse({ ...b, r }, n, p, config.omegaRatio)
+  const { v, w } = strongeImpulse({ ...b, r }, n, p, config)
   return finish(r, v, w, p, threeD)
 }

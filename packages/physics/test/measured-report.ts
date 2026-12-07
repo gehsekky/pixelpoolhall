@@ -16,7 +16,8 @@ import { nelderMead } from "./support/nelder-mead.ts"
 
 const cushionModels = ["stronge", "mathavan"] as const
 const ballModels = ["frictional_inelastic", "mathavan"] as const
-const withCushion = (model: (typeof cushionModels)[number]): ModelConfig => ({ ...C, cushion: { ...C.cushion, model } })
+const K = MC.cushion.restitutionFalloff
+const withCushion = (model: (typeof cushionModels)[number], restitutionFalloff = 0): ModelConfig => ({ ...C, cushion: { ...C.cushion, model, restitutionFalloff } })
 const withBall = (model: (typeof ballModels)[number], friction = C.ballBall.friction): ModelConfig => ({ ...C, ballBall: { ...C.ballBall, model, friction } })
 
 const f = (x: number, d = 2) => (Number.isFinite(x) ? x.toFixed(d) : "—")
@@ -50,7 +51,7 @@ const setup = (p: BallParams, config: ModelConfig): Setup => ({ p, config, dim: 
 console.log("### Comparisons (pooltool = pooltool's default parameters; fitted = MEASURED_BALL_PARAMS)")
 
 {
-  const by = cushionModels.flatMap((m) => [[`${m}, pooltool`, railAngles(setup(P, withCushion(m)))] as const, [`${m}, fitted`, railAngles(setup(M[m], withCushion(m)))] as const])
+  const by = cushionModels.flatMap((m) => [[`${m}, pooltool`, railAngles(setup(P, withCushion(m)))] as const, [`${m}, fitted`, railAngles(setup(M[m], withCushion(m, K)))] as const])
   table(`Rail rebound angle, immediate (pool; ${SOURCES.alciatoreB11.cite})`, "°", by.map(([m, r]) => [m, r.immediate]), 1)
   table("Rail rebound angle, effective (after the ball stops curving)", "°", by.map(([m, r]) => [m, r.effective]), 1)
 }
@@ -59,7 +60,7 @@ table(
   "m/s",
   cushionModels.flatMap((m) => [
     [`${m}, pooltool`, cushionRebound(setup(snooker(P), withCushion(m)))],
-    [`${m}, fitted`, cushionRebound(setup(snooker(M[m]), withCushion(m)))],
+    [`${m}, fitted`, cushionRebound(setup(snooker(M[m]), withCushion(m, K)))],
   ]),
 )
 table(
@@ -79,15 +80,21 @@ table(
 
 console.log("\n### Fits")
 for (const m of cushionModels) {
-  console.log(`\nPool cushion (${m}), to the rail angles (immediate and effective):`)
+  console.log(`\nPool cushion (${m}), constant restitution, to the rail angles (immediate and effective):`)
   fit(["e_c", "f_c"], [P.e_c, P.f_c], [0.3, 0.01], [1, 1], ([e_c, f_c]) => {
     const r = railAngles(setup({ ...P, e_c: e_c!, f_c: f_c! }, withCushion(m)))
     return [...r.immediate, ...r.effective]
   })
-  console.log(`Pool cushion (${m}), to the effective angles only:`)
+  console.log(`Pool cushion (${m}), constant restitution, to the effective angles only:`)
   fit(["e_c", "f_c"], [P.e_c, P.f_c], [0.3, 0.01], [1, 1], ([e_c, f_c]) => railAngles(setup({ ...P, e_c: e_c!, f_c: f_c! }, withCushion(m))).effective)
-  console.log(`Snooker cushion (${m}), to the rebound speeds:`)
-  fit(["e_c", "f_c"], [P.e_c, P.f_c], [0.3, 0.01], [1, 1], ([e_c, f_c]) => cushionRebound(setup(snooker({ ...P, e_c: e_c!, f_c: f_c! }), withCushion(m))))
+  console.log(`Pool cushion (${m}), falloff k = ${K} s/m, to the effective angles only (the game's values):`)
+  fit(["e_c", "f_c"], [P.e_c, P.f_c], [0.3, 0.01], [1, 1], ([e_c, f_c]) => railAngles(setup({ ...P, e_c: e_c!, f_c: f_c! }, withCushion(m, K))).effective)
+  console.log(`Snooker cushion (${m}), constant restitution, to the rebound speeds:`)
+  fit(["e_c", "f_c"], [0.9, 0.15], [0.3, 0], [1, 1], ([e_c, f_c]) => cushionRebound(setup(snooker({ ...P, e_c: e_c!, f_c: f_c! }), withCushion(m))))
+  console.log(`Snooker cushion (${m}), with the falloff k, to the rebound speeds:`)
+  fit(["e_c", "f_c", "k"], [0.97, 0.15, 0.05], [0.3, 0, 0], [1, 1, 2], ([e_c, f_c, k]) =>
+    cushionRebound(setup(snooker({ ...P, e_c: e_c!, f_c: f_c! }), withCushion(m, k!))),
+  )
 }
 console.log("\nThrow friction (frictional_inelastic), u_b = a + b·exp(−c·v_rel), to all 18 throws:")
 fit(["a", "b", "c"], [C.ballBall.friction.a, C.ballBall.friction.b, C.ballBall.friction.c], [0, 0, 0], [1, 2, 20], ([a, b, c]) =>

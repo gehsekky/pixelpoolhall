@@ -353,16 +353,21 @@ We compare the engine with published measurements of real balls, and fit paramet
 | Check | pooltool's defaults | fitted |
 |---|---|---|
 | Rail angle once the ball stops curving, Stronge cushion | 1.3° (max 2.0°) | **0.8°** (max 1.7°) |
-| The same, Mathavan cushion | 3.3° (max 6.2°) | **0.8°** (max 1.1°) |
-| Snooker cushion rebound speed, Stronge (not fitted to it) | 0.28 m/s | **0.14 m/s** |
+| The same, Mathavan cushion | 3.3° (max 6.2°) | **0.6°** (max 0.9°) |
+| Snooker cushion rebound speed, Mathavan model, best constant restitution vs falling with speed (fitted to it) | 0.10 m/s | **0.038 m/s** |
 | Throw, all 18 shots (either ball–ball model) | 1.77 in/yd | **0.66 in/yd** |
 | Ball–ball speeds once rolling (either model) | 0.036 m/s | 0.041 m/s |
 
 **Fitted values**
 
-- **Cushion, Stronge model:** e_c = 0.98, f_c = 0.14 (pooltool: 0.85 and 0.20).
-  - This is an independent confirmation: fitting Stronge to Mathavan's snooker rebound speeds gives e_c = 0.98 and f_c = 0.21. Mathavan et al. (Proc. IMechE C 224, 2010), fitting their own cushion model to the same experiments, give restitution 0.98 and cushion friction 0.14.
-- **Cushion, Mathavan model:** e_c = 0.79, f_c = 0.17. The game picks the set that matches the cushion model in use. (Fitted to the snooker speeds instead, this model gives 0.93 and 0.18, so pool and snooker cushions differ here; we use the pool data.)
+- **Cushion restitution falls with impact speed** (as built 2026-12-07): e = e_c / (1 + k·v), where v is the ball's speed into the cushion in the table plane and k = 0.065 s/m (`ModelConfig.cushion.restitutionFalloff`; 0, pooltool's constant, is the default). e_c is then the restitution of a gentle touch.
+  - Mathavan's snooker rebound speeds keep 95% of the speed at 1 m/s and 80% at 3.5 m/s. No constant restitution can follow that: the best one misses by 0.10 m/s RMS with either model.
+  - Mathavan's cushion model with e_c, f_c and k fitted to the curve gives 0.038 m/s RMS, with k = 0.065. The form is empirical (rubber gives back less of a harder hit; Mathavan et al. 2010 also say their rigid-cushion model holds only up to about 2.5 m/s into the cushion).
+  - No pool cushion measurements of this have been found, so the game assumes pool cushions fall off at the same rate. At a typical 1 m/s into the rail the restitution drops 6%; at break speeds (5–6 m/s) about 25%, into the 0.6–0.9 range usually quoted for pool rails, where a constant 0.98 was well above it.
+  - k comes from the Mathavan model only. Stronge's model can't reproduce the snooker level at any parameters: its tilted impulse pushes the ball into the slate and the slate doesn't push back during the contact, which caps the rebound at 72% (frictionless, e = 1) to about 85% of the incoming speed. Fitted with its own k, it needs a cushion friction of 0.41.
+- **Cushion, Stronge model:** e_c = 0.98, f_c = 0.16 (pooltool: 0.85 and 0.20), fitted to the rail angles with the falloff. (With a constant restitution, the fit was 0.98 and 0.14.)
+- **Cushion, Mathavan model:** e_c = 0.83, f_c = 0.17 (constant restitution: 0.79, 0.17). The game picks the set that matches the cushion model in use.
+  - Pool and snooker cushions differ: the pool fit is less lively than the snooker one (Mathavan model: 0.83 vs 1.0 for a gentle touch), so the game's pool cushions don't reproduce the snooker speeds, which we use only for the falloff.
 - **Throw friction:** u_b = 0.0166 + 0.215·exp(−0.607·v_rel) (pooltool: 0.00995 + 0.108·exp(−1.088·v_rel), Alciatore's fit to Marlow's three friction measurements).
   - Our fit nearly reproduces Alciatore's own fit to the same data with his closed-form model (0.016, 0.219, 0.691), which cross-checks the harness.
   - With pooltool's curve, medium-speed throw was about a third of what Colenso measured.
@@ -375,7 +380,7 @@ We compare the engine with published measurements of real balls, and fit paramet
   - No friction value can produce this. Tangential compliance at the contact (the surfaces spring back) is a likely explanation. Nothing has been modeled for it yet.
   - Outside English at 45° (measured +2.3 and +1.4 in/yd at 4 and 12 km/h) is also beyond the model.
 - **Immediate rail angles.** The video-measured angles right off the rail are 3–8° below every model and parameter set we tried. Matching them would need e_c ≈ 0.66, which contradicts the effective angles and the rebound speeds. We fit only to the effective angles, which come from where the ball next hit a rail.
-- **Cushion speed dependence.** The measured rebound speed levels off at high speed (cushion compression). Our models have a constant restitution, so they undershoot around 1–2 m/s and overshoot at 3.5 m/s.
+- **Cushion speed dependence on pool tables.** Measured only for a snooker cushion (see above); the pool rate is assumed.
 - **Speeds not quantified.** "Slow" in the rail data isn't quantified; we use 4 km/h, Alciatore's "soft". The Stronge angles don't depend on speed, and Mathavan's change by under 0.5° between 0.5 and 2 m/s.
 - **Rolling resistance:** kept at pooltool's 0.010. Snooker cloth measured 0.0128, and pool cloth (Simonis 860) is generally faster. No pool measurement has been found yet.
 - **Pockets:** no measured pocket acceptance data has been found yet. Alciatore's pocket analysis (TP 3.5–3.8) is geometric; see "Pockets".
@@ -383,8 +388,8 @@ We compare the engine with published measurements of real balls, and fit paramet
 **Effect on the game**
 
 - More throw on medium and fast cuts. The computer opponent's throw corrections are measured in the simulation, so they follow automatically.
-- Livelier cushions.
-- AI benchmark at hard level: 9-ball potting 76% (63% before), 8-ball 82% (83%).
+- Livelier cushions on soft and medium hits, deader ones on hard hits.
+- AI benchmark at hard level: 9-ball potting 76% (63% before), 8-ball 82% (83%). With the cushion falloff: 81% and 75% (4 racks each, so within noise).
 - One AI change: when scores tie, an intended shot now beats a "safety" that happens to score as well. One such safety won by luck off several rails.
 
 ## Parameters
@@ -399,8 +404,9 @@ All parameters live in one typed registry. Each entry records its **value, unit,
 | Rolling resistance `μr` | 0.010 | pooltool / Alciatore | |
 | Spin decay `μsp` | ≈ 0.444·R | pooltool | |
 | Ball–ball restitution `e_b` | 0.95 | pooltool / Alciatore | |
-| Cushion restitution `e_c` | 0.85 | pooltool | 0.98 (Stronge), 0.79 (Mathavan) |
-| Cushion friction `f_c` | 0.20 | pooltool | 0.14 (Stronge), 0.17 (Mathavan) |
+| Cushion restitution `e_c` | 0.85 | pooltool | 0.98 (Stronge), 0.83 (Mathavan), for a gentle touch |
+| Cushion restitution falloff `k` | 0 (constant) | pooltool | 0.065 s/m: e_c / (1 + k·v) (Mathavan 2009's snooker speeds) |
+| Cushion friction `f_c` | 0.20 | pooltool | 0.16 (Stronge), 0.17 (Mathavan) |
 | Stronge `ω` ratio | 1.8 | pooltool default | |
 | Table restitution `e_t` | 0.5 | pooltool | |
 | Cue end mass | (per cue spec) | Alciatore TP A-31 | |

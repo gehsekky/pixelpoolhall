@@ -11,13 +11,14 @@ import { CLOTH_FRICTION } from "./measured/data.ts"
 import { ballBallSpeeds, cushionRebound, maxAbs, railAngles, rms, snooker, throwInches } from "./measured/residuals.ts"
 import { inPerYd } from "./measured/experiments.ts"
 
-const cushion = (model: "stronge" | "mathavan"): ModelConfig => ({ ...C, cushion: { ...C.cushion, model } })
+const cushion = (model: "stronge" | "mathavan", base: ModelConfig = C): ModelConfig => ({ ...base, cushion: { ...base.cushion, model } })
+const withFalloff = (model: "stronge" | "mathavan", restitutionFalloff: number): ModelConfig => ({ ...C, cushion: { ...C.cushion, model, restitutionFalloff } })
 const ballBall = (model: "frictional_inelastic" | "mathavan", base: ModelConfig = C): ModelConfig => ({ ...base, ballBall: { ...base.ballBall, model } })
 
 describe("rail rebound angles (pool; Alciatore & Jewett, TP B.11)", () => {
   for (const model of ["stronge", "mathavan"] as const) {
     it(`${model}: with the fitted cushion, the angles once the ball stops curving are within 1° RMS (1.7° max)`, () => {
-      const { effective } = railAngles({ p: MEASURED_BALL_PARAMS[model], config: cushion(model) })
+      const { effective } = railAngles({ p: MEASURED_BALL_PARAMS[model], config: cushion(model, MEASURED_MODEL_CONFIG) })
       expect(rms(effective)).toBeLessThan(0.8)
       expect(maxAbs(effective)).toBeLessThan(1.7)
     })
@@ -25,7 +26,7 @@ describe("rail rebound angles (pool; Alciatore & Jewett, TP B.11)", () => {
 
   it("the fit is better than pooltool's defaults for both models", () => {
     for (const model of ["stronge", "mathavan"] as const) {
-      const fitted = rms(railAngles({ p: MEASURED_BALL_PARAMS[model], config: cushion(model) }).effective)
+      const fitted = rms(railAngles({ p: MEASURED_BALL_PARAMS[model], config: cushion(model, MEASURED_MODEL_CONFIG) }).effective)
       const pooltool = rms(railAngles({ p: P, config: cushion(model) }).effective)
       expect(fitted, model).toBeLessThan(pooltool)
     }
@@ -33,11 +34,18 @@ describe("rail rebound angles (pool; Alciatore & Jewett, TP B.11)", () => {
 })
 
 describe("cushion rebound speed (snooker; Mathavan 2009)", () => {
-  it("stronge: the cushion fitted to pool angles also halves the error in snooker rebound speeds (an independent check)", () => {
-    const fitted = rms(cushionRebound({ p: snooker(MEASURED_BALL_PARAMS.stronge), config: cushion("stronge") }))
-    const pooltool = rms(cushionRebound({ p: snooker(P), config: cushion("stronge") }))
-    expect(fitted).toBeLessThan(0.15)
-    expect(fitted).toBeLessThan(pooltool / 1.9)
+  const snookerFit = { p: snooker({ ...P, e_c: 1, f_c: 0.059 }), config: withFalloff("mathavan", MEASURED_MODEL_CONFIG.cushion.restitutionFalloff) }
+
+  it("mathavan: restitution falling with speed (the game's falloff) follows the measured curve within 0.04 m/s RMS", () => {
+    expect(rms(cushionRebound(snookerFit))).toBeLessThan(0.04)
+  })
+
+  it("a constant restitution can't: its best fit misses by 0.1 m/s RMS", () => {
+    const constant = rms(cushionRebound({ p: snooker({ ...P, e_c: 0.91, f_c: 0.149 }), config: withFalloff("mathavan", 0) }))
+    expect(constant).toBeGreaterThan(0.095)
+    // The measured curve keeps 95% of the speed at 1 m/s and 80% at 3.5 m/s.
+    const ratio = (v: number) => cushionRebound(snookerFit).find((c) => c.label === `${v} m/s`)!
+    expect(ratio(1).predicted / 1 - ratio(3.5).predicted / 3.5).toBeGreaterThan(0.1)
   })
 })
 

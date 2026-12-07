@@ -140,10 +140,11 @@ Because the game is free and self-hosted, the licenses of the things we use set 
 - ✅ **Pocket interior:** WPA shelf and slate cut. Balls tip over the edge (or skim past it), fly to the back, hit the edge and can climb back out; slow balls hang on the shelf. See physics-design.md, "Pockets: interior model".
 - ✅ **Accuracy options:** Mathavan's numerical ball–ball (2014) and ball–cushion (2010) models are selectable (`GameOptions.models`). They match pooltool's implementations, with three fixes for steps pooltool left to rounding noise, on all 279 fixture shots: the same events, times within 9.7e-10 s. See physics-design.md, "Mathavan collision models".
 - ✅ **Fitting to real data:** published measurements, replayed in the engine (`node packages/physics/test/measured-report.ts`, tests in `test/measured.test.ts`). The game now uses parameters fitted to them. See physics-design.md, "Measured data".
-  - Cushion (e_c, f_c) fitted to Alciatore and Jewett's rail rebound angles: RMS 1.3° → 0.8°. It also halves the error against Mathavan's independently measured snooker rebound speeds.
+  - Cushion (e_c, f_c) fitted to Alciatore and Jewett's rail rebound angles: RMS 1.3° → 0.8°.
+  - ✅ Cushion restitution falls with impact speed, fitted to Mathavan's snooker rebound speeds (0.10 → 0.038 m/s RMS).
   - Throw friction fitted to Colenso's 18 measured throws: RMS 1.77 → 0.66 in/yd.
   - Ball–ball speeds (Mathavan) within 0.04 m/s RMS; cloth sliding friction within the measured range.
-  - Known gaps: measured throw on soft shots exceeds what rigid balls can give (tangential compliance?); the speed dependence of cushion restitution; no pool data yet for squirt, pocket acceptance or rolling resistance.
+  - Known gaps: measured throw on soft shots exceeds what rigid balls can give (tangential compliance?); cushion speed dependence measured only on snooker; no pool data yet for squirt, pocket acceptance or rolling resistance.
 - **More data:** squirt and pocket acceptance measurements, and our own high-speed video.
 - **Optional extras:** cloth nap and table slope.
 

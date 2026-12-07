@@ -35,6 +35,7 @@ export function toModelConfig(f: FixtureFile): ModelConfig {
     cushion: {
       model: mathavanCushion ? "mathavan" : "stronge",
       omegaRatio: (cushion.omega_ratio as number | undefined) ?? 1.8,
+      restitutionFalloff: 0,
       maxSteps: (cushion.max_steps as number | undefined) ?? 1000,
       deltaP: (cushion.delta_p as number | undefined) ?? 0.001,
     },
