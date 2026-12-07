@@ -27,6 +27,7 @@ import {
 import { classify, EPS, isNontranslating, MotionState, type BallState } from "../motion.ts"
 import type { BallParams, ModelConfig } from "../params.ts"
 import { mathavanBallBall } from "./mathavan.ts"
+import { resolveCompliantCollision } from "./stronge.ts"
 
 /** Gap pooltool leaves between bodies after resolving a contact (const.MIN_DIST). */
 export const MIN_DIST = 1e-6
@@ -140,7 +141,7 @@ export function throwFriction(b1: BallState, b2: BallState, p1: BallParams, p2: 
  * (unit, from ball 1 to ball 2).
  */
 function impulse(
-  v1: Vec3, w1: Vec3, v2: Vec3, w2: Vec3, n: Vec3, R: number, u_b: number, e_b: number,
+  v1: Vec3, w1: Vec3, v2: Vec3, w2: Vec3, n: Vec3, R: number, u_b: number, e_b: number, omegaRatio: number | null = null,
 ): { v1: Vec3; w1: Vec3; v2: Vec3; w2: Vec3 } {
   // Normal components: inelastic exchange; angular velocity about n is unchanged.
   const v1n = dot(v1, n)
@@ -162,7 +163,19 @@ function impulse(
   const slip0 = contact(v1t, w1t, v2t, w2t)
 
   let out: { v1: Vec3; w1: Vec3; v2: Vec3; w2: Vec3 } | null = null
-  if (norm(slip0) > EPS) {
+  const vn0 = v2n - v1n // normal contact speed, negative while closing
+  if (omegaRatio !== null && norm(slip0) > EPS && vn0 < 0) {
+    // Stronge's compliant contact: the same sphere-on-half-space solution as
+    // the cushion, since two equal balls' relative contact velocity changes
+    // by 2/m per unit normal impulse and 7/m per unit tangential impulse
+    // (ratio 3.5). The tangential spring can return its energy, so a contact
+    // that sticks can spring back: more throw than rigid balls give.
+    const vt0 = -norm(slip0)
+    const { vt } = resolveCompliantCollision(vt0, vn0, 1, 3.5, 1, u_b, e_b, 1e3, 3.5 / omegaRatio ** 2)
+    const dv = scale(unit(slip0), -(vt - vt0) / 7)
+    const dw = scale(cross(n, dv), 2.5 / R)
+    out = { v1: add(v1t, dv), w1: add(w1t, dw), v2: sub(v2t, dv), w2: add(w2t, dw) }
+  } else if (norm(slip0) > EPS) {
     // Kinetic friction for the whole impact: impulse u_b · Δv_n opposing the slip.
     const dv = scale(unit(slip0), -u_b * dvn)
     const dw = scale(cross(n, dv), 2.5 / R)
@@ -218,7 +231,7 @@ export function resolveBallBall(
   const res =
     config.model === "mathavan" && onCloth
       ? mathavanBallBall(r1, k1.v, k1.w, r2, k2.v, k2.w, p1.R, p1.m, { u_b, e_b, u_s1: p1.u_s, u_s2: p2.u_s, iterations: config.iterations })
-      : impulse(k1.v, k1.w, k2.v, k2.w, unit(sub(r2, r1)), p1.R, u_b, e_b)
+      : impulse(k1.v, k1.w, k2.v, k2.w, unit(sub(r2, r1)), p1.R, u_b, e_b, config.model === "stronge" ? config.omegaRatio : null)
   if (!threeD) {
     res.v1[2] = 0
     res.v2[2] = 0

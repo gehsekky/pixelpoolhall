@@ -179,7 +179,7 @@ Each interaction is an interface with selectable implementations. The defaults a
 | Interaction | Models | Source |
 |---|---|---|
 | Cue → ball | **Instantaneous point contact** (cue mass, tip radius, elevation, tip offset) + **squirt** | Alciatore TP A-30, TP A-31; pooltool |
-| Ball–ball | **Frictional inelastic impulse with speed-dependent throw friction** `μ = a + b·e^(−c·v_rel)` (a=0.00995, b=0.108, c=1.088); Mathavan 2014 (numerical, built: `ballBall.model: "mathavan"`) | Alciatore TP A-14; Mathavan et al. 2014 |
+| Ball–ball | **Frictional inelastic impulse with speed-dependent throw friction** `μ = a + b·e^(−c·v_rel)` (a=0.00995, b=0.108, c=1.088); Mathavan 2014 (numerical, built: `ballBall.model: "mathavan"`); Stronge compliant (closed form, built: `"stronge"`, the game's; see "Measured data") | Alciatore TP A-14; Mathavan et al. 2014; Stronge, Impact Mechanics |
 | Ball–cushion (straight and jaw) | **Stronge compliant** (closed form); Mathavan 2010 (numerical, built: `cushion.model: "mathavan"`); Han 2005 | Stronge 2018; Mathavan et al. 2010; Han 2005 |
 | Ball–table landing | **Frictional inelastic** | Alciatore TP A-14 |
 | Ball–pocket | Phase 1: **capture circle** (as in pooltool). Phase 3: **interior model** (see below) | — |
@@ -355,7 +355,8 @@ We compare the engine with published measurements of real balls, and fit paramet
 | Rail angle once the ball stops curving, Stronge cushion | 1.3° (max 2.0°) | **0.8°** (max 1.7°) |
 | The same, Mathavan cushion | 3.3° (max 6.2°) | **0.6°** (max 0.9°) |
 | Snooker cushion rebound speed, Mathavan model, best constant restitution vs falling with speed (fitted to it) | 0.10 m/s | **0.038 m/s** |
-| Throw, all 18 shots (either ball–ball model) | 1.77 in/yd | **0.66 in/yd** |
+| Throw, all 18 shots, rigid ball–ball models | 1.77 in/yd | 0.67 in/yd |
+| Throw, all 18 shots, compliant ball–ball (the game's) | 1.75 in/yd | **0.54 in/yd** |
 | Ball–ball speeds once rolling (either model) | 0.036 m/s | 0.041 m/s |
 
 **Fitted values**
@@ -368,17 +369,21 @@ We compare the engine with published measurements of real balls, and fit paramet
 - **Cushion, Stronge model:** e_c = 0.98, f_c = 0.16 (pooltool: 0.85 and 0.20), fitted to the rail angles with the falloff. (With a constant restitution, the fit was 0.98 and 0.14.)
 - **Cushion, Mathavan model:** e_c = 0.83, f_c = 0.17 (constant restitution: 0.79, 0.17). The game picks the set that matches the cushion model in use.
   - Pool and snooker cushions differ: the pool fit is less lively than the snooker one (Mathavan model: 0.83 vs 1.0 for a gentle touch), so the game's pool cushions don't reproduce the snooker speeds, which we use only for the falloff.
-- **Throw friction:** u_b = 0.0166 + 0.215·exp(−0.607·v_rel) (pooltool: 0.00995 + 0.108·exp(−1.088·v_rel), Alciatore's fit to Marlow's three friction measurements).
-  - Our fit nearly reproduces Alciatore's own fit to the same data with his closed-form model (0.016, 0.219, 0.691), which cross-checks the harness.
+- **Ball–ball contact: compliant** (as built 2026-12-07; `ballBall.model: "stronge"`, `src/resolve/ball-ball.ts`). Stronge's compliant impact, the same closed form as the cushion: two equal balls' relative contact velocity changes by 2/m per unit normal impulse and 7/m per unit tangential impulse, the sphere-on-half-space ratio of 3.5. A contact that sticks stores energy in its tangential spring and can spring back, so the throw can pass the rigid-ball limit (see the known gaps). It costs nothing measurable in AI planning time.
+  - The tangential/normal frequency ratio is √(3.5 k_t/k_n), and Mindlin's elastic contact gives k_t/k_n = 2(1 − ν)/(2 − ν): 1.87 at Poisson's ratio 0 down to 1.53 at 0.5. Fitted with the friction to the 18 throws, it runs to 1.51 (RMS 0.538), so we hold it at the most compliant elastic value, 1.53 (RMS 0.539).
+  - The soft stun shots now match: 4.85 and 5.30 in/yd against 4.8 and 5.6 measured, where rigid balls stop at 3.05 and 5.27.
+  - It overshoots the 30° cut at 8 km/h (4.3 vs 3.5), and outside English at 30° (−0.9 to −1.0 vs −0.1 to −0.8).
+- **Throw friction:** u_b = 0.0178 + 0.219·exp(−0.669·v_rel) with the compliant contact; 0.0166 + 0.215·exp(−0.607·v_rel) fitted with the rigid model (pooltool: 0.00995 + 0.108·exp(−1.088·v_rel), Alciatore's fit to Marlow's three friction measurements). The game's curve gives the rigid models 0.67 in/yd.
+  - The rigid fit nearly reproduces Alciatore's own fit to the same data with his closed-form model (0.016, 0.219, 0.691), which cross-checks the harness.
   - With pooltool's curve, medium-speed throw was about a third of what Colenso measured.
   - Bob Jewett's independent chart (sfbilliards.com, speeds not quantified) also shows more throw at speed than pooltool's curve gives, for example 3.7° medium and 2.2° hard at a 45° cut.
 
 **What the data can't fix (known gaps)**
 
-- **Throw above the rigid-ball limit.** On a stun shot, the most throw rigid balls can give is when the surfaces stop sliding: tan(throw) = 2·tan(cut) / (7(1 + e_b)). At a 30° cut that is 3.05 in/yd (4.8°).
+- **Throw above the rigid-ball limit (closed by the compliant contact).** On a stun shot, the most throw rigid balls can give is when the surfaces stop sliding: tan(throw) = 2·tan(cut) / (7(1 + e_b)). At a 30° cut that is 3.05 in/yd (4.8°).
   - Colenso measured 4.8 in/yd at soft speed. Jewett's chart shows about 6° near 27° and up to 3.25° at a 15° cut, where the limit is 2.2°.
-  - No friction value can produce this. Tangential compliance at the contact (the surfaces spring back) is a likely explanation. Nothing has been modeled for it yet.
-  - Outside English at 45° (measured +2.3 and +1.4 in/yd at 4 and 12 km/h) is also beyond the model.
+  - No friction value can produce this with rigid balls (`frictional_inelastic`, `mathavan`). The compliant contact, whose surfaces spring back, gives 4.85.
+- **Outside English at 45°** (measured +2.3 and +1.4 in/yd at 4 and 12 km/h) is still beyond every model: 0.6 rigid, 0.7 compliant.
 - **Immediate rail angles.** The video-measured angles right off the rail are 3–8° below every model and parameter set we tried. Matching them would need e_c ≈ 0.66, which contradicts the effective angles and the rebound speeds. We fit only to the effective angles, which come from where the ball next hit a rail.
 - **Cushion speed dependence on pool tables.** Measured only for a snooker cushion (see above); the pool rate is assumed.
 - **Speeds not quantified.** "Slow" in the rail data isn't quantified; we use 4 km/h, Alciatore's "soft". The Stronge angles don't depend on speed, and Mathavan's change by under 0.5° between 0.5 and 2 m/s.
@@ -387,9 +392,9 @@ We compare the engine with published measurements of real balls, and fit paramet
 
 **Effect on the game**
 
-- More throw on medium and fast cuts. The computer opponent's throw corrections are measured in the simulation, so they follow automatically.
+- More throw on medium and fast cuts, and on soft cuts beyond what rigid balls give. The computer opponent's throw corrections are measured in the simulation, so they follow automatically.
 - Livelier cushions on soft and medium hits, deader ones on hard hits.
-- AI benchmark at hard level: 9-ball potting 76% (63% before), 8-ball 82% (83%). With the cushion falloff: 81% and 75% (4 racks each, so within noise).
+- AI benchmark at hard level: 9-ball potting 76% (63% before), 8-ball 82% (83%). With the cushion falloff: 81% and 75%; with the compliant contact too: 86% and 82% (4 racks each, so within noise).
 - One AI change: when scores tie, an intended shot now beats a "safety" that happens to score as well. One such safety won by luck off several rails.
 
 ## Parameters
@@ -410,7 +415,8 @@ All parameters live in one typed registry. Each entry records its **value, unit,
 | Stronge `ω` ratio | 1.8 | pooltool default | |
 | Table restitution `e_t` | 0.5 | pooltool | |
 | Cue end mass | (per cue spec) | Alciatore TP A-31 | |
-| Throw friction `u_b(v_rel)` | 0.00995 + 0.108·e^(−1.088 v) | Alciatore TP A-14 (Marlow's data) | 0.0166 + 0.215·e^(−0.607 v) (Colenso's throws) |
+| Throw friction `u_b(v_rel)` | 0.00995 + 0.108·e^(−1.088 v) | Alciatore TP A-14 (Marlow's data) | 0.0178 + 0.219·e^(−0.669 v) (Colenso's throws, compliant contact) |
+| Ball–ball model | frictional inelastic (rigid) | pooltool | Stronge compliant, frequency ratio 1.53 (Mindlin, ν = 0.5) |
 
 ---
 

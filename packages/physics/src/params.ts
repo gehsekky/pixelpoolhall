@@ -80,12 +80,21 @@ export interface ModelConfig {
      * "mathavan": Mathavan et al. 2014, integrated in impulse steps; includes
      * the cloth's friction during the impact. Balls in the air always use
      * the closed form.
+     * "stronge": Stronge's compliant impact at the contact (closed form, as
+     * for the cushion): a contact that sticks can spring back.
      */
-    model: "frictional_inelastic" | "mathavan"
+    model: "frictional_inelastic" | "mathavan" | "stronge"
     /** Speed-dependent throw friction u_b = a + b exp(-c v_rel) (Alciatore TP A-14). */
     friction: { a: number; b: number; c: number }
     /** Mathavan: about how many impulse steps a collision takes. */
     iterations: number
+    /**
+     * Stronge: tangential/normal contact frequency ratio, in (1, 2). For
+     * elastic balls it is √(3.5 k_t/k_n), with Mindlin's stiffness ratio
+     * k_t/k_n = 2(1 − ν)/(2 − ν): 1.87 at Poisson's ratio ν = 0, 1.70 at
+     * 0.3, 1.53 at 0.5. Lower means more springback.
+     */
+    omegaRatio: number
   }
   cushion: {
     /**
@@ -119,7 +128,7 @@ export interface ModelConfig {
 }
 
 export const DEFAULT_MODEL_CONFIG: Readonly<ModelConfig> = {
-  ballBall: { model: "frictional_inelastic", friction: { a: 0.009951, b: 0.108, c: 1.088 }, iterations: 1000 },
+  ballBall: { model: "frictional_inelastic", friction: { a: 0.009951, b: 0.108, c: 1.088 }, iterations: 1000, omegaRatio: 1.7 },
   cushion: { model: "stronge", omegaRatio: 1.8, restitutionFalloff: 0, maxSteps: 1000, deltaP: 0.001 },
   stickBall: { englishThrottle: 1, squirtThrottle: 1 },
   ballTable: { minBounceHeight: 0.005 },
@@ -127,11 +136,16 @@ export const DEFAULT_MODEL_CONFIG: Readonly<ModelConfig> = {
 
 /**
  * Model settings fitted to measured data (docs/physics-design.md, "Measured
- * data"). Throw friction: least squares to Colenso's 18 measured throws on
- * a pool table (in Alciatore TP B.3: stun shots at 30° and 45° cuts,
- * 4–36 km/h, with and without English). pooltool's default curve comes from
- * Marlow's three friction measurements and gives about a third of the
- * measured throw at medium speed.
+ * data").
+ *
+ * Ball–ball: Stronge's compliant contact, whose springback gives the throw
+ * measured on soft shots, beyond what rigid balls can. Throw friction: least
+ * squares to Colenso's 18 measured throws on a pool table (in Alciatore
+ * TP B.3: stun shots at 30° and 45° cuts, 4–36 km/h, with and without
+ * English), with the frequency ratio at the most compliant elastic value,
+ * which the fit runs into. pooltool's default curve comes from Marlow's three
+ * friction measurements and gives about a third of the measured throw at
+ * medium speed.
  *
  * Cushion restitution falls with impact speed, e_c / (1 + 0.065 s/m · v):
  * the falloff fitted, with Mathavan's cushion model, to the rebound speeds
@@ -140,6 +154,6 @@ export const DEFAULT_MODEL_CONFIG: Readonly<ModelConfig> = {
  */
 export const MEASURED_MODEL_CONFIG: Readonly<ModelConfig> = {
   ...DEFAULT_MODEL_CONFIG,
-  ballBall: { ...DEFAULT_MODEL_CONFIG.ballBall, friction: { a: 0.0166, b: 0.215, c: 0.607 } },
+  ballBall: { ...DEFAULT_MODEL_CONFIG.ballBall, model: "stronge", friction: { a: 0.0178, b: 0.219, c: 0.669 }, omegaRatio: 1.53 },
   cushion: { ...DEFAULT_MODEL_CONFIG.cushion, restitutionFalloff: 0.065 },
 }

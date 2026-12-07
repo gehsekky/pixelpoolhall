@@ -6,8 +6,8 @@
  * with Mathavan's ball-ball and cushion models.
  */
 import { describe, expect, it } from "vitest"
-import { evolve, type BallState } from "../src/motion.ts"
-import { resolveBallBall } from "../src/resolve/ball-ball.ts"
+import { evolve, MotionState, type BallState } from "../src/motion.ts"
+import { MIN_DIST, resolveBallBall } from "../src/resolve/ball-ball.ts"
 import { resolveCircularCushion, resolveLinearCushion, restitution } from "../src/resolve/cushion.ts"
 import { DEFAULT_BALL_PARAMS, DEFAULT_MODEL_CONFIG } from "../src/params.ts"
 import { resolvePocket } from "../src/resolve/pocket.ts"
@@ -107,5 +107,44 @@ describe("cushion restitution falloff", () => {
     expect(restitution([5, -2, -1], n, p, cfg(0.1))).toBeCloseTo(0.9 / 1.2, 14)
     // Moving away or along the rail: a gentle touch.
     expect(restitution([5, 2, 0], n, p, cfg(0.1))).toBe(0.9)
+  })
+})
+
+describe("compliant (Stronge) ball–ball", () => {
+  const p = DEFAULT_BALL_PARAMS
+  const R = p.R
+  const config = (model: "stronge" | "frictional_inelastic", a = 0.2) => ({ ...DEFAULT_MODEL_CONFIG.ballBall, model, friction: { a, b: 0, c: 0 }, omegaRatio: 1.53 })
+  // A stun cue ball moving +y into a ball cut 30° to the right.
+  const cut = Math.PI / 6
+  const n: [number, number, number] = [Math.sin(cut), Math.cos(cut), 0]
+  const d = 2 * R + MIN_DIST // already at contact, so the balls aren't moved
+  const cue = { r: [0, 0, R] as [number, number, number], v: [0, 1, 0] as [number, number, number], w: [0, 0, 0] as [number, number, number], s: MotionState.sliding }
+  const ob = { r: [d * n[0], d * n[1], R] as [number, number, number], v: [0, 0, 0] as [number, number, number], w: [0, 0, 0] as [number, number, number], s: MotionState.stationary }
+
+  it("conserves linear momentum and angular momentum about the contact", () => {
+    const [c, o] = resolveBallBall(cue, ob, p, p, config("stronge"), true)
+    for (let i = 0; i < 3; i++) expect(c.v[i]! + o.v[i]!).toBeCloseTo(cue.v[i]!, 12)
+    // Each ball's angular momentum about the contact point: I w + m (r − contact) × v.
+    const I = 0.4 * p.m * R * R
+    const contact = [(c.r[0] + o.r[0]) / 2, (c.r[1] + o.r[1]) / 2, R]
+    const L = (b: typeof c) => b.w[2] * I + p.m * ((b.r[0] - contact[0]!) * b.v[1] - (b.r[1] - contact[1]!) * b.v[0])
+    // (To 1e-5: the impulses act at R from each center, the balls sit MIN_DIST apart.)
+    expect((L(c) + L(o)) / L(cue)).toBeCloseTo(1, 4)
+  })
+
+  it("matches rigid balls in gross slip up to Stronge's (1 + e)/2 normal impulse vs pooltool's e", () => {
+    const sideways = (model: "stronge" | "frictional_inelastic") => resolveBallBall(cue, ob, p, p, config(model, 0.01), true)[1].v
+    const t: [number, number] = [-n[1], n[0]]
+    const s = sideways("stronge"), r = sideways("frictional_inelastic")
+    expect((s[0] * t[0] + s[1] * t[1]) / (r[0] * t[0] + r[1] * t[1])).toBeCloseTo((1 + p.e_b) / 2 / p.e_b, 10)
+  })
+
+  it("with friction high enough to stick, throws more than rigid balls can", () => {
+    const throwOf = (model: "stronge" | "frictional_inelastic") => {
+      const v = resolveBallBall(cue, ob, p, p, config(model), true)[1].v
+      return Math.atan2(n[0] * v[1] - n[1] * v[0], n[0] * v[0] + n[1] * v[1])
+    }
+    expect(Math.tan(throwOf("frictional_inelastic"))).toBeCloseTo((2 * Math.tan(cut)) / (7 * (1 + p.e_b)), 10)
+    expect(throwOf("stronge")).toBeGreaterThan(1.4 * throwOf("frictional_inelastic"))
   })
 })

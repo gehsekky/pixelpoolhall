@@ -31,6 +31,7 @@ export function toModelConfig(f: FixtureFile): ModelConfig {
       model: r.ball_ball!.model === "frictional_mathavan" ? "mathavan" : "frictional_inelastic",
       friction: { a: friction.a, b: friction.b, c: friction.c },
       iterations: (r.ball_ball!.num_iterations as number | undefined) ?? 1000,
+      omegaRatio: 1.7,
     },
     cushion: {
       model: mathavanCushion ? "mathavan" : "stronge",

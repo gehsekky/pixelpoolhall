@@ -15,10 +15,13 @@ import { ballBallSpeeds, cushionRebound, maxAbs, railAngles, rms, snooker, throw
 import { nelderMead } from "./support/nelder-mead.ts"
 
 const cushionModels = ["stronge", "mathavan"] as const
-const ballModels = ["frictional_inelastic", "mathavan"] as const
+const ballModels = ["frictional_inelastic", "mathavan", "stronge"] as const
 const K = MC.cushion.restitutionFalloff
 const withCushion = (model: (typeof cushionModels)[number], restitutionFalloff = 0): ModelConfig => ({ ...C, cushion: { ...C.cushion, model, restitutionFalloff } })
-const withBall = (model: (typeof ballModels)[number], friction = C.ballBall.friction): ModelConfig => ({ ...C, ballBall: { ...C.ballBall, model, friction } })
+const withBall = (model: (typeof ballModels)[number], friction = C.ballBall.friction, omegaRatio = MC.ballBall.omegaRatio): ModelConfig => ({
+  ...C,
+  ballBall: { ...C.ballBall, model, friction, omegaRatio },
+})
 
 const f = (x: number, d = 2) => (Number.isFinite(x) ? x.toFixed(d) : "—")
 
@@ -96,7 +99,12 @@ for (const m of cushionModels) {
     cushionRebound(setup(snooker({ ...P, e_c: e_c!, f_c: f_c! }), withCushion(m, k!))),
   )
 }
-console.log("\nThrow friction (frictional_inelastic), u_b = a + b·exp(−c·v_rel), to all 18 throws:")
-fit(["a", "b", "c"], [C.ballBall.friction.a, C.ballBall.friction.b, C.ballBall.friction.c], [0, 0, 0], [1, 2, 20], ([a, b, c]) =>
-  throwInches(setup(P, withBall("frictional_inelastic", { a: a!, b: b!, c: c! }))),
+const f0 = C.ballBall.friction
+console.log("\nThrow friction (frictional_inelastic, rigid), u_b = a + b·exp(−c·v_rel), to all 18 throws:")
+fit(["a", "b", "c"], [f0.a, f0.b, f0.c], [0, 0, 0], [1, 2, 20], ([a, b, c]) => throwInches(setup(P, withBall("frictional_inelastic", { a: a!, b: b!, c: c! }))))
+console.log("Throw friction and frequency ratio (stronge, compliant), to all 18 throws:")
+fit(["a", "b", "c", "ω_t/ω_n"], [f0.a, f0.b, f0.c, 1.7], [0, 0, 0, 1.01], [1, 2, 20, 1.99], ([a, b, c, om]) =>
+  throwInches(setup(P, withBall("stronge", { a: a!, b: b!, c: c! }, om!))),
 )
+console.log(`Throw friction (stronge), frequency ratio held at ${MC.ballBall.omegaRatio} (the most compliant elastic ball, Poisson's ratio 0.5; the game's values):`)
+fit(["a", "b", "c"], [f0.a, f0.b, f0.c], [0, 0, 0], [1, 2, 20], ([a, b, c]) => throwInches(setup(P, withBall("stronge", { a: a!, b: b!, c: c! }))))

@@ -13,7 +13,8 @@ import { inPerYd } from "./measured/experiments.ts"
 
 const cushion = (model: "stronge" | "mathavan", base: ModelConfig = C): ModelConfig => ({ ...base, cushion: { ...base.cushion, model } })
 const withFalloff = (model: "stronge" | "mathavan", restitutionFalloff: number): ModelConfig => ({ ...C, cushion: { ...C.cushion, model, restitutionFalloff } })
-const ballBall = (model: "frictional_inelastic" | "mathavan", base: ModelConfig = C): ModelConfig => ({ ...base, ballBall: { ...base.ballBall, model } })
+type BallModel = ModelConfig["ballBall"]["model"]
+const ballBall = (model: BallModel, base: ModelConfig = C): ModelConfig => ({ ...base, ballBall: { ...base.ballBall, model } })
 
 describe("rail rebound angles (pool; Alciatore & Jewett, TP B.11)", () => {
   for (const model of ["stronge", "mathavan"] as const) {
@@ -51,9 +52,9 @@ describe("cushion rebound speed (snooker; Mathavan 2009)", () => {
 
 describe("ball–ball (snooker; Mathavan 2009, Table I)", () => {
   it("speeds once both balls roll again are within 0.045 m/s RMS, for both models and both throw frictions", () => {
-    for (const model of ["frictional_inelastic", "mathavan"] as const) for (const base of [C, MEASURED_MODEL_CONFIG]) {
+    for (const model of ["frictional_inelastic", "mathavan", "stronge"] as const) for (const base of [C, MEASURED_MODEL_CONFIG]) {
       const cs = ballBallSpeeds({ p: snooker(P), config: ballBall(model, base) })
-      // 0.036 with pooltool's throw friction, 0.041 with the fitted one.
+      // 0.036 with pooltool's throw friction, 0.040 with the fitted one.
       expect(rms(cs), model).toBeLessThan(0.045)
       // The worst is one shot whose cue ball the paper's own theory also misses by 12%.
       expect(maxAbs(cs), model).toBeLessThan(0.11)
@@ -69,22 +70,34 @@ describe("cloth (snooker; Mathavan 2009)", () => {
 })
 
 describe("throw (pool; Colenso, in Alciatore TP B.3)", () => {
-  it("the fitted friction brings the 18 throws within 0.7 in/yd RMS (pooltool's: 1.8), for both models", () => {
+  it("the game's compliant contact and fitted friction bring the 18 throws within 0.55 in/yd RMS", () => {
+    expect(rms(throwInches({ p: P, config: MEASURED_MODEL_CONFIG }))).toBeLessThan(0.55)
+  })
+
+  it("the rigid models with the same friction: within 0.7 in/yd (pooltool's friction: over 1.7)", () => {
     for (const model of ["frictional_inelastic", "mathavan"] as const) {
       expect(rms(throwInches({ p: P, config: ballBall(model, MEASURED_MODEL_CONFIG) })), model).toBeLessThan(0.7)
       expect(rms(throwInches({ p: P, config: ballBall(model) })), model).toBeGreaterThan(1.7)
     }
   })
 
-  it("never exceeds the rigid-ball limit tan(throw) = 2 tan(cut) / (7 (1 + e_b)) on a stun shot, which the soft measurements do (a known gap)", () => {
-    const cs = throwInches({ p: P, config: MEASURED_MODEL_CONFIG })
-    for (const c of cs.filter((c) => c.label.endsWith(" 0% E"))) {
+  /** The rigid-ball limit on a stun shot, in/yd: the surfaces stop sliding; the object ball's sideways speed is v sin(cut) / 7, its speed along the line (1 + e_b) v cos(cut) / 2. */
+  const limit = (cut: number) => inPerYd((Math.atan((2 * Math.tan((cut * Math.PI) / 180)) / (7 * (1 + P.e_b))) * 180) / Math.PI)
+  const stun = (config: ModelConfig) => throwInches({ p: P, config }).filter((c) => c.label.endsWith(" 0% E"))
+
+  it("rigid balls never exceed tan(throw) = 2 tan(cut) / (7 (1 + e_b)), which the soft measurements do", () => {
+    for (const c of stun(ballBall("frictional_inelastic", MEASURED_MODEL_CONFIG))) {
       const cut = Number.parseFloat(c.label)
-      // The surfaces stop sliding: the object ball's sideways speed is v sin(cut) / 7, its speed along the line (1 + e_b) v cos(cut) / 2.
-      const limit = inPerYd((Math.atan((2 * Math.tan((cut * Math.PI) / 180)) / (7 * (1 + P.e_b))) * 180) / Math.PI)
       // (Within 0.1%: the angle is of the whole path to rest, which the cloth bends very slightly.)
-      expect(c.predicted).toBeLessThanOrEqual(limit * 1.001)
-      if (c.label.includes("4 km/h")) expect(c.measured).toBeGreaterThan(limit)
+      expect(c.predicted).toBeLessThanOrEqual(limit(cut) * 1.001)
+      if (c.label.includes("4 km/h")) expect(c.measured).toBeGreaterThan(limit(cut))
     }
+  })
+
+  it("the compliant contact springs back past that limit on soft shots, to within 0.35 in/yd of the measurements", () => {
+    const soft = stun(MEASURED_MODEL_CONFIG).filter((c) => c.label.includes("4 km/h"))
+    for (const c of soft) expect(Math.abs(c.predicted - c.measured), c.label).toBeLessThan(0.35)
+    // At 30° the measurement is 57% over the limit (at 45°, 6%).
+    expect(soft.find((c) => c.label.startsWith("30°"))!.predicted).toBeGreaterThan(limit(30) * 1.5)
   })
 })
