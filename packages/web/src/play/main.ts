@@ -518,21 +518,39 @@ canvas.addEventListener("pointercancel", (e) => {
 
 const pad = $("pad")
 const padKnob = $("pad-knob")
+// Other touches can get implicit capture. Tie the pointer to this draw so Esc can invalidate it.
+let padDraw: { pointerId: number; mode: Mode } | null = null
 pad.addEventListener("pointerdown", (e) => {
   if (!canAct() || !game.balls.get(CUE)) return
   e.preventDefault()
   pad.setPointerCapture(e.pointerId)
   // The pad's travel covers the full draw-back.
   startDraw(e.clientX, e.clientY, MAX_PULL / Math.max(80, pad.clientHeight - padKnob.offsetHeight - 12))
+  padDraw = { pointerId: e.pointerId, mode }
 })
 pad.addEventListener("pointermove", (e) => {
-  if (pad.hasPointerCapture(e.pointerId)) moveDraw(e.clientY)
+  if (padDraw?.pointerId === e.pointerId && padDraw.mode === mode) moveDraw(e.clientY)
 })
-pad.addEventListener("pointerup", () => endDraw(null))
-pad.addEventListener("pointercancel", () => {
-  if (mode.kind === "draw") mode = { kind: "aim" }
+
+function finishPad(e?: PointerEvent): void {
+  if (!padDraw || (e && e.pointerId !== padDraw.pointerId)) return
+  const { pointerId, mode: draw } = padDraw
+  padDraw = null
+  // Unlike pointerup and pointercancel, window blur need not release capture.
+  if (!e && pad.hasPointerCapture(pointerId)) pad.releasePointerCapture(pointerId)
+  if (mode !== draw) return
+  if (e?.type === "pointerup") return endDraw(null)
+  mode = { kind: "aim" }
   updatePower()
+}
+pad.addEventListener("pointerup", (e) => {
+  // OrbitControls listens on document during a table drag. It never saw this pad press.
+  if (pad.hasPointerCapture(e.pointerId)) e.stopPropagation()
+  finishPad(e)
 })
+pad.addEventListener("pointercancel", finishPad)
+pad.addEventListener("lostpointercapture", finishPad)
+addEventListener("blur", () => finishPad())
 
 function holdRepeat(button: HTMLElement, step: () => void): void {
   let timer = 0
